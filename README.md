@@ -589,3 +589,5 @@ Feel free to email me at [alexelectronicsguy@gmail.com](mailto:alexelectronicsgu
 8/21/2026 - Released ESProFile emulator firmware version 1.5, which improves SD card access speeds by a factor of about 5 on average.
 
 11/11/2026 - Released ESProFile emulator firmware version 1.6, which fixes a bug in the bounds check for read/write commands that would allow a block number that was out of bounds of the image to be accepted and read/written, leading to potential image corruption.
+
+12/3/2026 - Released ESProFile emulator firmware version 1.7 and diagnostic firmware version 1.3, which significantly increase the speed of the LED-related I/O routines. This was necessary to keep certain ROM revisions of the Lisa parallel card from timing out on us while waiting for us to change the LED state under the latest ESP32 Arduino core.

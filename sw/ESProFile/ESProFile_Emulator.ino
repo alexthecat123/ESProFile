@@ -11,8 +11,9 @@
 // 4/19/2026 - v1.4 - Added support for pin definition header files to allow easy customization of ESProFile for different board layouts, and used this to create the LisaFPGA variant of ESProFile. Also cached the ProFile read/write routines to make them fast enough for LisaFPGA's 75MHz DOTCK mode.
 // 8/21/2026 - v1.5 - Improved SD card access speeds by a factor of about 5 on average with the DUSE_SPI_ARRAY_TRANSFER build option.
 // 11/11/2026 - v1.6 - Fixed a bug in the bounds check for read/write commands that would allow a block number that was out of bounds of the image to be accepted
+// 12/3/2026 - v1.7 - Added a small delay after asserting BSY so that the user can see the LED go dark before BSY goes high again. This is needed because of the new change that sped up the LED-setting routines by an absurd degree.
 
-#define EMULATOR_VERSION "1.6" // The version of the ESProFile emulator software; this gets printed over serial at startup
+#define EMULATOR_VERSION "1.7" // The version of the ESProFile emulator software; this gets printed over serial at startup
 
 #define readStatusOffset 4 // Status bytes are bytes 0-3 of blockData during a read
 #define writeStatusOffset 532 // And bytes 532-535 during a write
@@ -1015,6 +1016,7 @@ void initPinsEmulator(){
   pinMode(PARITY_Pin, OUTPUT);
   pinMode(red_led, OUTPUT);
   pinMode(green_led, OUTPUT);
+  initLEDRegs(); // Initialize the LED registers for our faster LED control
   // Set both BSY and PARITY to their default states (high)
   clearBSY();
   clearPARITY();
@@ -1088,11 +1090,16 @@ void updateSpareTable(){
 inline __attribute__((__always_inline__)) void setBSY(){
   setLEDColor(0, 0); // Setting BSY is special because it also turns off the LEDs
   REG_WRITE(BSY_W1TC_REG, 0b1 << BSYPin); // In addition to setting BSY low
+  // Then delay for a little while, about 0.8ms or so, to make sure that the user can see the LED go dark before we continue
+  for (uint32_t i = 0; i < 50000; i++) {
+    asm volatile("nop");
+  }
 }
 
 inline __attribute__((__always_inline__)) void clearBSY(){
   setLEDColor(0, 1); // Same for clearing BSY; we have to turn the green LED on
   REG_WRITE(BSY_W1TS_REG, 0b1 << BSYPin); // As well as setting BSY high
+  delay(1000);
 }
 
 // The other set/clear functions don't bother with the LEDs

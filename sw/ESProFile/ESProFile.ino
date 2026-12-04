@@ -7,6 +7,7 @@
 // ******** Changelog ********
 // 2/22/2025 - Inlined a few functions to improve performance during ProFile comms.
 // 4/19/2026 - Added support for pin definition header files to allow easy customization of ESProFile for different board layouts, and used this to create the LisaFPGA variant of ESProFile. Also cached the ProFile read/write routines to make them fast enough for LisaFPGA's 75MHz DOTCK mode.
+// 12/3/2026 - Updated the LED-setting routines to be significantly faster than before, so that certain revisions of the parallel card don't time out waiting for us
 
 #include <Arduino.h> // Include the necessary libraries
 #include <SPI.h>
@@ -14,10 +15,13 @@
 #include "sdios.h"
 #include "EEPROM.h"
 
-// Include this pin definition file if you've got a standard ESProFile board
-#include "PinDefs_ESProFile.h"
-// But include this one instead if you're using the ESProFile that's built into the LisaFPGA board
-//#include "PinDefs_LisaFPGA.h"
+// Include this pin definition file for a standard ESP32-based ESProFile board
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  #include "PinDefs_ESProFile.h"
+// But include this one instead on an ESP32-S3 based ESProFile (like the one built into the LisaFPGA board)
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+  #include "PinDefs_LisaFPGA.h"
+#endif
 
 // The entire purpose of this file is to pick whether we want to run ESProFile_Diagnostic.ino or ESProFile_Emulator.ino
 void setup(){
@@ -25,6 +29,7 @@ void setup(){
   bool switchState = digitalRead(switch_pin); // Read its state
   pinMode(red_led, OUTPUT); // Set the red LED to an output
   pinMode(green_led, OUTPUT); // And the green LED too
+  initLEDRegs(); // Initialize the LED registers so that we can control the LEDs quickly
   Serial.begin(115200); // Start serial comms
   // Make sure that serial doesn't block if nothing is reading from the other end
   // Only run this line if we're running on an S3; the stock ESP32 doesn't have built in USB and so the compiler will give an error on this line
@@ -69,21 +74,51 @@ void clearScreen(){
   Serial.print("[H");
 }
 
+// This function sets up both the red and green sub-LEDs with fixed analogWrite() duty cycles and then uses the GPIO regs to disconnect the LEDC from the pins
+// Apparently in the latest ESP32 Arduino core, analogWrite() takes a full PWM period to set the duty cycle, which is way too slow to call from the emulator code
+// It breaks on the parallel card since its timeout is so short that it can't even wait a full PWM period for the analogWrite to return
+// So instead of calling analogWrite every time we set the LED color, we call it once for red and once for green to set the LEDC duty cycle
+// And then we use the GPIO_FUNCn_OUT_SEL_CFG_REG to disconnect the LEDC from the pins and tie them to a fixed 0
+// Then, to turn on the LED, we just reconnect the LEDC to the pin, and to turn it off, we disconnect it again
+// And this is near-instantaneous, so we can call it from the emulator code just fine
+// Thanks to Tim O'Connor for spotting this issue
+// We'll store the original values of the GPIO_FUNCn_OUT_SEL_CFG_REG for red and green in redFuncReg and greenFuncReg
+uint32_t redFuncReg = 0;
+uint32_t greenFuncReg = 0;
+inline void initLEDRegs() {
+  // Start by setting the LEDC duty cycle for red and green to the desired values
+  // They can't be full brightness because that would be blinding
+  analogWrite(red_led, red_pwm_duty);
+  analogWrite(green_led, green_pwm_duty);
+  // Now read the current value of the GPIO_FUNCn_OUT_SEL_CFG_REG for red so that we can see what LEDC channel it's using
+  redFuncReg = REG_READ(RED_OUT_SEL_CFG_REG);
+  greenFuncReg = REG_READ(GREEN_OUT_SEL_CFG_REG); // And do the same for green
+  // Next, set up the GPIO registers for these pins to hard-code them to a fixed 0
+  REG_WRITE(RED_W1TC_REG, 1 << red); // Set the red pin to 0
+  REG_WRITE(GREEN_W1TC_REG, 1 << green); // And green too
+  // Now enable both pins as outputs
+  REG_WRITE(RED_ENABLE_W1TS_REG, 1 << red);
+  REG_WRITE(GREEN_ENABLE_W1TS_REG, 1 << green);
+  // And finally, disconnect the LEDC from the pins by setting the GPIO_FUNCn_OUT_SEL_CFG_REG for each pin to the proper value for GPIO out
+  REG_WRITE(RED_OUT_SEL_CFG_REG, 0x4FF); // Set bit 10 to use the GPIO_ENABLE_REG for output enable, and set bits [8:0] to 0xFF to use the GPIO_OUT_REG for output data
+  REG_WRITE(GREEN_OUT_SEL_CFG_REG, 0x4FF); // Do the same for green
+}
+
 // Sets the red and green sub-LEDs to the specified values
 inline __attribute__((__always_inline__)) void setLEDColor(bool r, bool g){
   // Set red if r is 1, clear it if r is 0
   if(r == 1){
-    analogWrite(red_led, red_pwm_duty); // If r is 1, set the duty cycle to the desired value to turn the red LED on
+    REG_WRITE(RED_OUT_SEL_CFG_REG, redFuncReg); // If r is 1, reconnect the LEDC to the pin to turn the red LED on
   }
   else if(r == 0){
-    analogWrite(red_led, 0); // Else, set the duty cycle to 0% to turn the red LED off
+    REG_WRITE(RED_OUT_SEL_CFG_REG, 0x4FF); // Otherwise, disconnect the LEDC from the pin and reconnect the always-zero GPIO_OUT_REG to turn the red LED off
   }
-  // For green, we have to use PWM since the LED is painfully bright otherwise
+  // And same for green
   if(g == 1){
-    analogWrite(green_led, green_pwm_duty); // If g is 1, set the duty cycle to the desired value to turn the green LED on
+    REG_WRITE(GREEN_OUT_SEL_CFG_REG, greenFuncReg);
   }
   else if (g == 0){
-    analogWrite(green_led, 0); // Else, set the duty cycle to 0% to turn the green LED off
+    REG_WRITE(GREEN_OUT_SEL_CFG_REG, 0x4FF);
   }
 }
 

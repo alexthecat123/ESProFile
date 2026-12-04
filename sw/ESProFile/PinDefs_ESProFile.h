@@ -174,6 +174,7 @@
     #define RED_ENABLE_W1TS_REG GPIO_ENABLE_W1TS_REG
     #define RED_ENABLE_W1TC_REG GPIO_ENABLE_W1TC_REG
     #define RED_IN_REG GPIO_IN_REG
+    #define RED_OUT_SEL_CFG_REG GPIO_FUNC0_OUT_SEL_CFG_REG + (4 * red_led)
 #else
     #define red (red_led - 32)
     #define RED_W1TS_REG GPIO_OUT1_W1TS_REG
@@ -182,6 +183,7 @@
     #define RED_ENABLE_W1TS_REG GPIO_ENABLE1_W1TS_REG
     #define RED_ENABLE_W1TC_REG GPIO_ENABLE1_W1TC_REG
     #define RED_IN_REG GPIO_IN1_REG
+    #define RED_OUT_SEL_CFG_REG GPIO_FUNC0_OUT_SEL_CFG_REG + (4 * red_led)
 #endif
 
 #if green_led < 32
@@ -192,6 +194,7 @@
     #define GREEN_ENABLE_W1TS_REG GPIO_ENABLE_W1TS_REG
     #define GREEN_ENABLE_W1TC_REG GPIO_ENABLE_W1TC_REG
     #define GREEN_IN_REG GPIO_IN_REG
+    #define GREEN_OUT_SEL_CFG_REG GPIO_FUNC0_OUT_SEL_CFG_REG + (4 * green_led)
 #else
     #define green (green_led - 32)
     #define GREEN_W1TS_REG GPIO_OUT1_W1TS_REG
@@ -200,6 +203,7 @@
     #define GREEN_ENABLE_W1TS_REG GPIO_ENABLE1_W1TS_REG
     #define GREEN_ENABLE_W1TC_REG GPIO_ENABLE1_W1TC_REG
     #define GREEN_IN_REG GPIO_IN1_REG
+    #define GREEN_OUT_SEL_CFG_REG GPIO_FUNC0_OUT_SEL_CFG_REG + (4 * green_led)
 #endif
 
 #if switch_pin < 32

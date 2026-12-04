@@ -6,13 +6,14 @@
 
 // 12/9/2025 - v1.1 - Added support for pin definition header files to allow easy customization of ESProFile for different board layouts, and used this to create the LisaFPGA variant of ESProFile.
 // 5/16/2026 - v1.2 - Fixed error handling bugs and added retry logic for backup and restore operations. Now these operations won't fail/hang on a read/write error and will retry failed reads/writes several times before giving up and skipping that block.
+// 12/3/2026 - v1.3 - Updated the initPins function to call the new initLEDRegs function for our high-speed LED I/O
 
 /* Desirable Features
 Allow the tester to also back an image up to the SD card; you get to type a fileame, it checks if it exists, and then goes to work. It also prints a directory for you before prompting you to give a name
 For restoring, it gives you a numbered file list, and you just select the desired number to restore, then it checks that it's the right size and warns you (but still lets you proceed) if not
 */
 
-#define DIAG_VERSION "1.2" // The version of the diag firmware; this is printed in all the menus and isn't used for anything else
+#define DIAG_VERSION "1.3" // The version of the diag firmware; this is printed in all the menus and isn't used for anything else
 #define MAX_RETRIES 5 // The max number of times to retry a read/write before giving up and moving on; used for backup/restore
 
 byte packetNum = 0x01;
@@ -11293,6 +11294,7 @@ void initPinsDiag(){
   pinMode(PARITY_Pin, INPUT);
   pinMode(red_led, OUTPUT);
   pinMode(green_led, OUTPUT);
+  initLEDRegs(); // Initialize our high-speed LED I/O too
 
   clearCMD();
   clearRW();
